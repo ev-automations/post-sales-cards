@@ -288,6 +288,7 @@
     ctx.drawImage(bg, 0, 0, W, H);
     ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     layout(742 + dy, true);
+    prepare();
   }
 
   function layout(y, on) {
@@ -456,28 +457,49 @@
     // текст прижат к низу: последняя строка на 1270, как в макете
     const end = layoutSky(758, false, divider, boxImg);
     layoutSky(758 + (1270 - end), true, divider, boxImg);
+    prepare();
+  }
+
+  // JPEG не больше limit байт: сначала снижаем качество, при необходимости — размер.
+  // Safari на iPhone иногда игнорирует качество и отдаёт огромный файл, поэтому размер проверяем по факту.
+  const toBlobP = (c, q) => new Promise(r => c.toBlob(r, "image/jpeg", q));
+  async function smallJpeg(src, limit) {
+    for (const w of [src.width, 1620, 1350, 1080]) {
+      let c = src;
+      if (w !== src.width) {
+        c = document.createElement("canvas"); c.width = w; c.height = Math.round(src.height * w / src.width);
+        const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height);
+      }
+      for (const q of [0.88, 0.8, 0.72, 0.64]) {
+        const b = await toBlobP(c, q);
+        if (b && b.type === "image/jpeg" && b.size <= limit) return b;
+      }
+    }
+    return toBlobP(src, 0.6);
   }
 
   // ---------- выгрузка ----------
+  // Файл готовим заранее (после каждой перерисовки), чтобы на телефоне «Поделиться» открывалось сразу по нажатию
+  const LIMIT = 1.9 * 1024 * 1024;
+  let ready = null, prepTimer = 0;
+  function prepare() { ready = null; clearTimeout(prepTimer); prepTimer = setTimeout(() => { ready = smallJpeg(cv, LIMIT); }, 500); }
   const dl = document.getElementById("dl");
   dl.addEventListener("click", async () => {
     const err = document.getElementById("err");
     if (!state.name.trim()) { err.textContent = "Впишите имя и фамилию клиента."; return; }
     if (!state.unit.trim()) { err.textContent = "Впишите номер юнита."; return; }
-    await draw();
     const p = RU.projects.find(x => x.id === state.project);
     const fname = `${p.name.replace(/\s+/g, "-")}_${state.unit.trim().replace(/[^\wА-Яа-яЁё-]+/g, "-")}${state.kind === "part" ? "_" + state.share.replace("/", "-") : ""}_${state.lang}.jpg`;
-    cv.toBlob(async blob => {
-      const file = new File([blob], fname, { type: "image/jpeg" });
-      const mobile = matchMedia("(pointer: coarse)").matches;
-      if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
-      }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = fname;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }, "image/jpeg", 0.92);
+    const blob = await (ready || (ready = smallJpeg(cv, LIMIT)));
+    const file = new File([blob], fname, { type: "image/jpeg" });
+    const mobile = matchMedia("(pointer: coarse)").matches;
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   });
 
   Promise.all([document.fonts.load(font(400, 30)), document.fonts.load(font(700, 50)),
