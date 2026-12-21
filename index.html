@@ -29,13 +29,17 @@
   label.f { display: block; font-size: 13px; font-weight: 700; margin: 16px 0 6px; }
   label.f:first-child { margin-top: 0; }
   .hint { font-weight: 400; color: var(--muted); }
+  .gate { position: fixed; inset: 0; background: #f4f5f9; display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+  .gate[hidden] { display: none; }
+  .gate form { background: #fff; border-radius: 16px; padding: 28px 24px; width: 100%; max-width: 340px; box-shadow: 0 1px 3px rgba(7,11,64,.08); }
+  .gate h2 { font-size: 18px; margin: 0 0 14px; }
   .langnote { margin-top: 8px; padding: 8px 10px; font-size: 12px; background: #fff6e0; border-radius: 8px; color: #7a5a00; }
   .check { display: flex; gap: 8px; align-items: center; margin-top: 18px; font-size: 14px; cursor: pointer; }
   .check input { width: 18px; height: 18px; accent-color: var(--navy); }
   textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 15px; line-height: 1.35; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
   .reset { margin-top: 10px; padding: 8px 12px; font: inherit; font-size: 13px; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-  input[type=text] { width: 100%; padding: 11px 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; }
-  input[type=text]:focus { outline: 2px solid var(--navy); outline-offset: -1px; }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; }
+  input[type=text]:focus, input[type=password]:focus { outline: 2px solid var(--navy); outline-offset: -1px; }
   .seg { display: flex; flex-wrap: wrap; gap: 6px; }
   .seg button { flex: 1 1 auto; padding: 10px 12px; font: inherit; font-size: 14px; border: 1px solid var(--line); background: #fff; border-radius: 10px; cursor: pointer; color: inherit; }
   .seg button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
@@ -49,6 +53,14 @@
 </style>
 </head>
 <body>
+<div class="gate" id="gate" hidden>
+  <form id="gateForm">
+    <h2>Открытки клиентам</h2>
+    <input type="password" id="gatePass" placeholder="Пароль" autocomplete="current-password">
+    <button class="dl" type="submit">Войти</button>
+    <div class="err" id="gateErr"></div>
+  </form>
+</div>
 <div class="wrap">
   <div class="panel">
     <h1>Открытка клиенту</h1>
@@ -109,6 +121,24 @@
   </div>
 </div>
 
+<script>
+// Временный пароль (защита от случайных посетителей). В коде хранится только хэш.
+// Сменить пароль: заменить PASS_HASH на sha256 нового пароля в нижнем регистре.
+(() => {
+  const PASS_HASH = "ed3c9490729c3d276dfac94e7bfd1c31706b6e204ee3847205fe84b61cdca358";
+  const KEY = "ev-cards-pass";
+  const gate = document.getElementById("gate");
+  const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+  if (saved !== PASS_HASH) { gate.hidden = false; document.getElementById("gatePass").focus(); }
+  document.getElementById("gateForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const h = await sha(document.getElementById("gatePass").value.trim().toLowerCase());
+    if (h === PASS_HASH) { try { localStorage.setItem(KEY, h); } catch (e) {} gate.hidden = true; }
+    else document.getElementById("gateErr").textContent = "Неверный пароль";
+  });
+})();
+</script>
 <script src="texts.js"></script>
 <script>
 (() => {
