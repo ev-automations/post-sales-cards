@@ -482,7 +482,10 @@
     nameLines.forEach((ln, i) => { if (on) goldText(ln, cx, 852 + dy + i * ns * 1.15, ns); });
     let y = 852 + dy + (nameLines.length - 1) * ns * 1.15;
     // Плашка 542×125
-    const by = y + 54;
+    // нет строки над плашкой (грузинский) — плашка без золотой шапки, со скруглёнными углами
+    const noHead = !t.purchase.trim();
+    const HEAD = 45; // высота шапки в макете
+    const by = y + 54 - (noHead ? HEAD : 0);
     const unit = state.unit.trim() || "№";
     // mid=true — каждый элемент по центру ячейки по высоте (цифры по высоте цифр, слова по высоте строчных)
     const cellMid = by + 84.75;
@@ -510,6 +513,19 @@
     // и только потом текст уменьшается — одинаково в обеих клетках.
     // Плашка из PNG режется на части: края с углами не растягиваются, середины клеток растягиваются.
     const BOX_MAX = 720, CAP = 20, PAD = 13, S = 2; // S — масштаб исходного PNG
+    // рисует плашку кусками; без шапки — только нижняя часть, обрезанная по скруглённому прямоугольнику + своя рамка
+    const slicer = (x0, total) => {
+      const sy = noHead ? HEAD - 3 : 0, sh = 125 - sy, R0 = 12;
+      if (noHead) { ctx.save(); roundRect(x0, by + sy, total, sh, R0); ctx.clip(); }
+      const f = (sx, sw, dx, dw) => ctx.drawImage(boxImg, sx * S, sy * S, sw * S, sh * S, dx, by + sy, dw, sh);
+      f.done = () => {
+        if (!noHead) return;
+        ctx.restore();
+        roundRect(x0 + 1.5, by + sy + 1.5, total - 3, sh - 3, R0 - 1.5);
+        ctx.strokeStyle = "#d6a057"; ctx.lineWidth = 3; ctx.stroke();
+      };
+      return f;
+    };
     const two = state.kind === "part" && cs.length === 2;
     let k = 1, L, R, total;
     if (two) {
@@ -519,12 +535,13 @@
       while ((total = fitK(k)) > BOX_MAX && k > 0.4) k -= 0.01;
       const x0 = W / 2 - total / 2;
       if (on) {
-        const sl = (sx, sw, dx, dw) => ctx.drawImage(boxImg, sx * S, 0, sw * S, 125 * S, dx, by, dw, 125);
+        const sl = slicer(x0, total);
         sl(0, CAP, x0, CAP);                                  // левый край
         sl(CAP, 234.5, x0 + CAP, L);                          // левая клетка
         sl(254.5, 3, x0 + CAP + L, 3);                        // разделитель
         sl(257.5, 264.5, x0 + CAP + L + 3, R);                // правая клетка
         sl(522, CAP, x0 + CAP + L + 3 + R, CAP);              // правый край
+        sl.done();
       }
       pair(items(ca), x0 + (3 + CAP + L) / 2, k);
       pair(items(cb), x0 + CAP + L + 3 + (R + 17) / 2, k);
@@ -534,14 +551,14 @@
       while ((total = fitK(k)) > BOX_MAX && k > 0.4) k -= 0.01;
       const x0 = W / 2 - total / 2;
       if (on) {
-        const sl = (sx, sw, dx, dw) => ctx.drawImage(boxImg, sx * S, 0, sw * S, 125 * S, dx, by, dw, 125);
+        const sl = slicer(x0, total);
         sl(0, CAP, x0, CAP); sl(CAP, 502, x0 + CAP, L); sl(522, CAP, x0 + CAP + L, CAP);
+        sl.done();
       }
       pair(it, W / 2, k, true);
     }
     ctx.font = sfont(500, 30); ctx.fillStyle = "#fff";
-    fitS(t.purchase, 500, 30, total - 40, 20);
-    if (on) ctx.fillText(t.purchase, cx, by + 32);
+    if (!noHead) { fitS(t.purchase, 500, 30, total - 40, 20); if (on) ctx.fillText(t.purchase, cx, by + 32); }
     y = by + 125;
     // Проект — Medium 30, белый
     ctx.fillStyle = "#fff";
