@@ -80,7 +80,7 @@
     <label class="f">Проект</label>
     <div class="seg" id="projects"></div>
 
-    <label class="f" for="name">Имя и фамилия <span class="hint">— в винительном падеже</span></label>
+    <label class="f" for="name">Имя и фамилия <span class="hint" id="nameHint">— в винительном падеже</span></label>
     <input type="text" id="name" placeholder="Ивана Иванова" autocomplete="off">
 
     <label class="f" for="unit">Номер юнита</label>
@@ -108,7 +108,7 @@
       <input type="text" id="t_congrats">
       <label class="f" for="t_purchase">Строка над плашкой</label>
       <input type="text" id="t_purchase">
-      <label class="f" for="t_obj" id="t_objLabel">Объект</label>
+      <label class="f" for="t_obj">Объект <span class="hint">— слова рядом с номером юнита</span></label>
       <input type="text" id="t_obj">
       <label class="f" for="t_project">Проект в плашке</label>
       <input type="text" id="t_project">
@@ -158,7 +158,7 @@
 <script>
 (() => {
   const ALL = window.CARD_TEXTS;
-  const RU = ALL.ru;
+  const PROJ = window.CARD_PROJECTS;
   const W = 1080, H = 1350, SCALE = 2;
   const FONT = '"Gotham Pro", "Assistant", "Noto Sans Georgian"';
   const CAP = 0.7; // высота прописных Gotham Pro от кегля
@@ -166,27 +166,40 @@
   const ctx = cv.getContext("2d");
   cv.width = W * SCALE; cv.height = H * SCALE;
 
-  const state = { lang: "ru", project: RU.projects[0].id, name: "", unit: "", kind: "whole", share: "1/8", custom: false };
+  const state = { lang: "ru", project: PROJ[0].id, name: "", unit: "", kind: "whole", share: "1/8", custom: false };
   const images = {};
   const $ = id => document.getElementById(id);
+  const lang = () => ALL[state.lang] || ALL.ru;
 
-  // Тексты по макету для текущего языка и проекта (пока перевода нет — русские)
+  // Шаблон строки юнита: "{s} части | {n} номера" → ячейки → куски [{t, tok}]
+  const cells = tpl => tpl.split("|").map(c => c.trim().split(/(\{s\}|\{n\})/).map(x => x.trim()).filter(Boolean)
+    .map(x => x === "{s}" ? { tok: "s" } : x === "{n}" ? { tok: "n" } : { t: x }));
+  // «Объект» — слова в той ячейке, где номер ({n})
+  const nounOf = tpl => { const c = tpl.split("|").find(c => c.includes("{n}")); return c.replace(/\{[sn]\}/g, "").replace(/\s+/g, " ").trim(); };
+  const withNoun = (tpl, noun) => tpl.split("|").map(c => {
+    if (!c.includes("{n}")) return c;
+    const old = c.replace(/\{[sn]\}/g, "").replace(/\s+/g, " ").trim();
+    return old ? c.replace(old, noun) : c;
+  }).join("|");
+
+  // Тексты по макету для текущего языка и проекта
   function defaults() {
-    const lang = ALL[state.lang];
-    const src = lang && !lang.todo ? lang : RU;
-    const meta = RU.projects.find(x => x.id === state.project);
-    const tx = Object.assign({}, meta, (src.projects || []).find(x => x.id === state.project));
+    const L = lang(), meta = PROJ.find(x => x.id === state.project);
+    const tx = (L.projects || []).find(x => x.id === state.project) || ALL.ru.projects.find(x => x.id === state.project);
+    const u = (L.units || ALL.ru.units)[meta.unit || "room"];
     return {
-      congrats: src.ui.congrats, purchase: src.ui.purchase, shareWord: src.ui.shareWord,
-      whole: tx.whole, part: tx.part, project: tx.project, body: tx.body, final: tx.final,
+      congrats: L.ui.congrats, purchase: L.ui.purchase,
+      unitTpl: state.kind === "part" ? u[1] : u[0],
+      project: tx.project, body: tx.body, final: tx.final,
+      rtl: !!L.rtl, upper: L.upper !== false, italic: L.italic !== false,
     };
   }
   const FIELDS = ["congrats", "purchase", "project", "body", "final"];
   function fillFields() {
     const d = defaults();
     FIELDS.forEach(k => $("t_" + k).value = d[k]);
-    $("t_obj").value = state.kind === "part" ? d.part : d.whole;
-    $("t_objLabel").textContent = state.kind === "part" ? "Объект (в строке с долей: «1/8 части 612 …»)" : "Объект (перед номером: «… 612»)";
+    $("t_obj").value = nounOf(d.unitTpl);
+    ["t_congrats", "t_purchase", "t_obj", "t_project", "t_body", "t_final"].forEach(id => $(id).dir = d.rtl ? "rtl" : "ltr");
   }
   // Тексты, которые идут на открытку
   function texts() {
@@ -194,8 +207,14 @@
     if (!state.custom) return d;
     const t = Object.assign({}, d);
     FIELDS.forEach(k => t[k] = $("t_" + k).value);
-    t[state.kind === "part" ? "part" : "whole"] = $("t_obj").value;
+    t.unitTpl = withNoun(d.unitTpl, $("t_obj").value.trim());
     return t;
+  }
+  function langUI() {
+    const L = lang();
+    $("langNote").hidden = !L.note; $("langNote").textContent = L.note || "";
+    $("name").placeholder = L.ui.namePh; $("nameHint").textContent = "— " + L.ui.nameHint;
+    $("name").dir = L.rtl ? "rtl" : "ltr";
   }
 
   // ---------- UI ----------
@@ -204,7 +223,7 @@
     b.textContent = l.label || id.toUpperCase(); b.dataset.v = id; if (id === "ru") b.className = "on";
     $("lang").appendChild(b);
   });
-  RU.projects.forEach((p, i) => {
+  PROJ.forEach((p, i) => {
     const b = document.createElement("button");
     b.textContent = p.name; b.dataset.v = p.id; if (i === 0) b.className = "on";
     $("projects").appendChild(b);
@@ -215,11 +234,7 @@
       [...e.currentTarget.children].forEach(x => x.classList.toggle("on", x === b));
       state[key] = b.dataset.v;
       $("shareBox").hidden = state.kind !== "part";
-      if (key === "lang") {
-        const l = ALL[state.lang];
-        $("langNote").hidden = !l.todo;
-        $("langNote").textContent = l.todo ? l.todo + " Пока открытка собирается на русском." : "";
-      }
+      if (key === "lang") langUI();
       if (key !== "share") fillFields();
       draw();
     });
@@ -237,7 +252,7 @@
   });
   ["t_congrats", "t_purchase", "t_obj", "t_project", "t_body", "t_final"].forEach(id => $(id).addEventListener("input", draw));
   $("resetText").addEventListener("click", () => { fillFields(); draw(); });
-  fillFields();
+  langUI(); fillFields();
 
   // ---------- helpers ----------
   const font = (w, s) => `${w} ${s}px ${FONT}`;
@@ -329,7 +344,7 @@
   let drawSeq = 0;
   async function draw() {
     const seq = ++drawSeq;
-    const p = RU.projects.find(x => x.id === state.project);
+    const p = PROJ.find(x => x.id === state.project);
     const sky = p.style === "sky";
     const [photo, logo, ev, frame, divider, boxImg] = await Promise.all([loadImg(p.bg), loadImg(p.logo), loadImg("logos/ev.svg"),
       sky ? loadImg("sky-castle/frame.png") : null, sky ? loadImg("sky-castle/divider.png") : null,
@@ -353,13 +368,16 @@
     const p = texts();
     const cx = W / 2, GAP = 20;
     const T = (t, x, yy) => { if (on) ctx.fillText(t, x, yy); };
+    ctx.direction = p.rtl ? "rtl" : "ltr";
 
     // ПОЗДРАВЛЯЕМ
-    ctx.font = font(700, 70); T(p.congrats.toUpperCase(), cx, y + 70 * CAP);
+    const title = p.upper ? p.congrats.toUpperCase() : p.congrats;
+    const tsz = fit(title, 700, 70, 920, 44);
+    ctx.font = font(700, tsz); T(title, cx, y + 70 * CAP);
     y += 70 * CAP + GAP;
 
     // Имя: уменьшаем до 38px, дальше — в две строки
-    const name = state.name.trim() || "Имя Фамилию";
+    const name = state.name.trim() || lang().ui.namePh;
     ctx.font = font(700, 50);
     let ns = fit(name, 700, 50, 920, 38);
     let nameLines = ctx.measureText(name).width > 920 ? wrapBalanced(name, 920) : [name];
@@ -391,9 +409,9 @@
 
     // строка с юнитом: части — жирные цифры (50), слова (30), выравнивание по базовой линии
     const unit = state.unit.trim() || "№";
-    const parts = state.kind === "part"
-      ? [[state.share, 700, 50], [p.shareWord, 400, 30], [unit, 700, 50], [p.part, 400, 30]]
-      : [[p.whole, 400, 30], [unit, 700, 50]];
+    // куски строки из шаблона языка; номер и доля жирным 50, слова 30; для иврита порядок справа налево
+    let parts = cells(p.unitTpl).flat().map(c => c.tok === "s" ? [state.share, 700, 50] : c.tok === "n" ? [unit, 700, 50] : [c.t, 400, 30]);
+    if (p.rtl) parts = parts.reverse();
     const widths = parts.map(([t, w, s]) => { ctx.font = font(w, s); return ctx.measureText(t).width; });
     const total = widths.reduce((a, b) => a + b, 0) + GAP * (parts.length - 1);
     let k = Math.min(1, 836 / total), x = cx - total * k / 2;
@@ -440,14 +458,15 @@
     const t = texts();
     const cx = W / 2, dy = y0 - 758;
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.direction = t.rtl ? "rtl" : "ltr";
     // ПОЗДРАВЛЯЕМ — Medium 80, золото
-    const title = t.congrats.toUpperCase();
+    const title = t.upper ? t.congrats.toUpperCase() : t.congrats;
     const ts = fitS(title, 500, 80, 900, 48);
     if (on) goldText(title, cx, 758 + dy, ts);
     // орнамент с лилией
     if (on) ctx.drawImage(divider, 216.5, 776 + dy, 647, 30);
     // Имя — Medium 50, золото; длинное уменьшаем, затем переносим
-    const name = state.name.trim() || "Имя Фамилию";
+    const name = state.name.trim() || lang().ui.namePh;
     const ns = fitS(name, 500, 50, 880, 38);
     const nameLines = ctx.measureText(name).width > 880 ? wrapBalanced(name, 880) : [name];
     nameLines.forEach((ln, i) => { if (on) goldText(ln, cx, 852 + dy + i * ns * 1.15, ns); });
@@ -473,11 +492,15 @@
       });
       ctx.textAlign = "center";
     };
-    if (state.kind === "part") {
-      pair([[state.share, 400, 60], [t.shareWord, 500, 30]], 397.75, 225);
-      pair([[unit, 400, 60], [t.part, 500, 30]], 666.75, 255);
+    const items = c => { const it = c.map(x => x.tok === "s" ? [state.share, 400, 60] : x.tok === "n" ? [unit, 400, 60] : [x.t, 500, 30]); return t.rtl ? it.reverse() : it; };
+    const cs = cells(t.unitTpl);
+    if (state.kind === "part" && cs.length === 2) {
+      // две клетки плашки; для иврита первая клетка справа
+      const [a, b] = t.rtl ? [cs[1], cs[0]] : cs;
+      pair(items(a), 397.75, 225);
+      pair(items(b), 666.75, 255);
     } else {
-      pair([[t.whole, 500, 30], [unit, 400, 60]], cx, 500, true);
+      pair(items(cs.flat()), cx, 500, true);
     }
     y = by + 125;
     // Проект — Medium 30, белый
@@ -485,7 +508,7 @@
     const prs = fitS(t.project, 500, 30, 900, 20);
     y += 60; if (on) ctx.fillText(t.project, cx, y);
     // Основной текст — Italic 25, межстрочный 29
-    ctx.font = sfont(400, 22.5, true);
+    ctx.font = sfont(400, 22.5, t.italic);
     ctx.fillStyle = "rgba(255,255,255,.8)";
     const body = t.body.split("\n").flatMap(par => wrapPar(par, 880));
     y += 36;
@@ -497,7 +520,7 @@
       g.addColorStop(0, "rgba(214,167,96,0)"); g.addColorStop(.5, "rgba(228,190,120,1)"); g.addColorStop(1, "rgba(214,167,96,0)");
       ctx.fillStyle = g; ctx.fillRect(240, y - 1.5, 600, 3);
     }
-    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = sfont(400, 22.5, true);
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = sfont(400, 22.5, t.italic);
     const fin = t.final.split("\n").flatMap(par => wrapPar(par, 900));
     y += 35;
     fin.forEach((ln, i) => { if (on) ctx.fillText(ln, cx, y + i * 29); });
@@ -546,7 +569,7 @@
     const err = document.getElementById("err");
     if (!state.name.trim()) { err.textContent = "Впишите имя и фамилию клиента."; return; }
     if (!state.unit.trim()) { err.textContent = "Впишите номер юнита."; return; }
-    const p = RU.projects.find(x => x.id === state.project);
+    const p = PROJ.find(x => x.id === state.project);
     const fname = `${p.name.replace(/\s+/g, "-")}_${state.unit.trim().replace(/[^\wА-Яа-яЁё-]+/g, "-")}${state.kind === "part" ? "_" + state.share.replace("/", "-") : ""}_${state.lang}.jpg`;
     const blob = await (ready || (ready = smallJpeg(cv, LIMIT)));
     const file = new File([blob], fname, { type: "image/jpeg" });
