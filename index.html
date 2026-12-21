@@ -480,10 +480,12 @@
     const unit = state.unit.trim() || "№";
     // mid=true — каждый элемент по центру ячейки по высоте (цифры по высоте цифр, слова по высоте строчных)
     const cellMid = by + 84.75;
-    const pair = (items, cxx, maxW, mid) => {
+    const measure = items => items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; })
+      .reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
+    const pair = (items, cxx, maxW, mid, kk) => {
       const ws = items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; });
       const tot = ws.reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
-      const k = Math.min(1, maxW / tot); let x = cxx - tot * k / 2;
+      const k = kk || Math.min(1, maxW / tot); let x = cxx - tot * k / 2;
       ctx.textAlign = "left";
       items.forEach(([tx, w, sz], i) => {
         ctx.font = sfont(w, sz * k);
@@ -497,8 +499,10 @@
     if (state.kind === "part" && cs.length === 2) {
       // две клетки плашки; для иврита первая клетка справа
       const [a, b] = t.rtl ? [cs[1], cs[0]] : cs;
-      pair(items(a), 397.75, 225);
-      pair(items(b), 666.75, 255);
+      // общий масштаб для обеих клеток, чтобы шрифт слева и справа был одного размера
+      const k = Math.min(1, 225 / measure(items(a)), 255 / measure(items(b)));
+      pair(items(a), 397.75, 225, false, k);
+      pair(items(b), 666.75, 255, false, k);
     } else {
       pair(items(cs.flat()), cx, 500, true);
     }
