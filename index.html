@@ -150,19 +150,20 @@
   // Фон: фото + затемнение под текстом + логотипы (как в макете Figma)
   const base = document.createElement("canvas");
   base.width = W * SCALE; base.height = H * SCALE;
-  function baseLayer(photo, logo, ev, lh) {
+  function baseLayer(photo, logo, ev, lh, dy) {
     const b = base.getContext("2d");
     b.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     b.drawImage(photo, 0, 0, W, H);
     // мягкое тёмное пятно под заголовком (Ellipse 1883)
-    b.save(); b.translate(540, 852); b.scale(1, 173 / 700);
+    b.save(); b.translate(540, 852 + dy); b.scale(1, 173 / 700);
     const r = b.createRadialGradient(0, 0, 0, 0, 0, 500);
     r.addColorStop(0, "rgba(7,11,64,.55)"); r.addColorStop(.6, "rgba(7,11,64,.3)"); r.addColorStop(1, "rgba(7,11,64,0)");
     b.fillStyle = r; b.fillRect(-500, -500, 1000, 1000); b.restore();
     // градиент снизу (Rectangle 5381): прозрачный → #070b40 на 85%
-    const g = b.createLinearGradient(0, 750, 0, 1350);
+    // затемнение сдвигается вместе с текстом, чтобы под текстом было так же темно, как в макете
+    const g = b.createLinearGradient(0, 750 + dy, 0, 1350 + dy);
     g.addColorStop(0, "rgba(7,11,64,0)"); g.addColorStop(.85, "#070b40"); g.addColorStop(1, "#070b40");
-    b.fillStyle = g; b.fillRect(0, 750, W, 600);
+    b.fillStyle = g; b.fillRect(0, 750 + dy, W, 600 - dy);
     // логотипы: проект слева, EV справа; блок 920×80 от (80, 80), по центру по вертикали
     const lw = logo.naturalWidth / logo.naturalHeight * lh;
     b.drawImage(logo, 80, 120 - lh / 2, lw, lh);
@@ -177,16 +178,16 @@
     const p = L.projects.find(x => x.id === state.project);
     const [photo, logo, ev] = await Promise.all([loadImg(p.bg), loadImg(p.logo), loadImg("logos/ev.svg")]);
     if (seq !== drawSeq) return;
-    const bg = baseLayer(photo, logo, ev, p.logoH || 39);
+    // текст прижат к низу: последняя строка на BOTTOM от нижнего края
+    const BOTTOM = 105;
+    const dy = H - BOTTOM - layout(742, false);
+    const bg = baseLayer(photo, logo, ev, p.logoH || 39, dy);
 
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(bg, 0, 0, W, H);
     ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    // текст прижат к низу: последняя строка на BOTTOM от нижнего края
-    const BOTTOM = 105;
-    let y = 742 + (H - BOTTOM - layout(742, false));
-    layout(y, true);
+    layout(742 + dy, true);
   }
 
   function layout(y, on) {
@@ -219,7 +220,7 @@
     ctx.save(); ctx.clip();
     if ("filter" in ctx) { ctx.filter = "blur(20px)"; ctx.drawImage(base, 0, 0, W, H); ctx.filter = "none"; }
     const fg = ctx.createLinearGradient(0, y, 0, y + boxH);
-    fg.addColorStop(0, "rgba(255,255,255,.2)"); fg.addColorStop(1, "rgba(255,255,255,0)");
+    fg.addColorStop(0, "rgba(255,255,255,.14)"); fg.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = fg; ctx.fillRect(bx, y, bw, boxH);
     ctx.restore();
     roundRect(bx + 1, y + 1, bw - 2, boxH - 2, 19);
