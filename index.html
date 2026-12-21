@@ -32,8 +32,8 @@
   .dl:disabled { opacity: .4; cursor: default; }
   .err { color: #b3261e; font-size: 13px; min-height: 18px; margin-top: 8px; }
   .preview { position: sticky; top: 16px; }
-  .preview canvas { width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: 0 6px 24px rgba(7,11,64,.18); }
-  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .preview canvas { width: auto; max-width: 100%; height: auto; max-height: calc(100vh - 64px); display: block; margin: 0 auto; border-radius: 12px; box-shadow: 0 6px 24px rgba(7,11,64,.18); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
   @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } .preview { order: 2; position: static; } }
 </style>
 </head>
