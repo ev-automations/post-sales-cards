@@ -396,19 +396,25 @@
     const ps = fitS(t.purchase, 500, 30, 500, 20);
     if (on) ctx.fillText(t.purchase, cx, by + 32);
     const unit = state.unit.trim() || "№";
-    const pair = (items, cxx, maxW) => {
+    // mid=true — каждый элемент по центру ячейки по высоте (цифры по высоте цифр, слова по высоте строчных)
+    const cellMid = by + 84.75;
+    const pair = (items, cxx, maxW, mid) => {
       const ws = items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; });
       const tot = ws.reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
       const k = Math.min(1, maxW / tot); let x = cxx - tot * k / 2;
       ctx.textAlign = "left";
-      items.forEach(([tx, w, sz], i) => { ctx.font = sfont(w, sz * k); if (on) goldText(tx, x, by + 106, sz * k); x += (ws[i] + 20) * k; });
+      items.forEach(([tx, w, sz], i) => {
+        ctx.font = sfont(w, sz * k);
+        const yb = mid ? cellMid + sz * k * (/^[\d\s\/.,-]+$/.test(tx) ? 0.71 : 0.518) / 2 : by + 106;
+        if (on) goldText(tx, x, yb, sz * k); x += (ws[i] + 20) * k;
+      });
       ctx.textAlign = "center";
     };
     if (state.kind === "part") {
       pair([[state.share, 400, 60], [t.shareWord, 500, 30]], 397.75, 225);
       pair([[unit, 400, 60], [t.part, 500, 30]], 666.75, 255);
     } else {
-      pair([[t.whole, 500, 30], [unit, 400, 60]], cx, 500);
+      pair([[t.whole, 500, 30], [unit, 400, 60]], cx, 500, true);
     }
     y = by + 125;
     // Проект — Medium 30, белый
