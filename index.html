@@ -8,6 +8,12 @@
 <style>
   @font-face { font-family: "Gotham Pro"; src: url("fonts/GothamPro-Regular.woff2") format("woff2"); font-weight: 400; }
   @font-face { font-family: "Gotham Pro"; src: url("fonts/GothamPro-Bold.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-cyrillic-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-cyrillic-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-cyrillic-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+  @font-face { font-family: "Roboto Serif"; src: url("fonts/roboto-serif-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
   :root { --navy: #070b40; --line: #e3e5ee; --muted: #6b6f86; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Gotham Pro", system-ui, sans-serif; background: #f4f5f9; color: #15183a; }
@@ -95,7 +101,7 @@
 
   <div class="preview">
     <canvas id="cv" width="1080" height="1350"></canvas>
-    <p class="note">Прототип. Sky Castle и новогодняя версия будут добавлены позже.</p>
+    <p class="note">Прототип. Новогодняя версия будет добавлена позже.</p>
   </div>
 </div>
 
@@ -191,7 +197,17 @@
     while (ctx.measureText(text).width > maxW && s > minSize) { s -= 1; ctx.font = font(weight, s); }
     return s;
   }
+  // короткие предлоги и союзы («и», «в», «на») не оставляем в конце строки
+  function glue(words) {
+    const out = [];
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].length <= 2 && /^[A-Za-zА-Яа-яЁё]+$/.test(words[i]) && i + 1 < words.length) { words[i + 1] = words[i] + "\u00A0" + words[i + 1]; continue; }
+      out.push(words[i]);
+    }
+    return out;
+  }
   function wrapGreedy(words, maxW) {
+    words = glue(words.slice());
     const lines = []; let cur = "";
     for (const w of words) {
       const t = cur ? cur + " " + w : w;
@@ -252,8 +268,12 @@
   async function draw() {
     const seq = ++drawSeq;
     const p = RU.projects.find(x => x.id === state.project);
-    const [photo, logo, ev] = await Promise.all([loadImg(p.bg), loadImg(p.logo), loadImg("logos/ev.svg")]);
+    const sky = p.style === "sky";
+    const [photo, logo, ev, frame, divider, boxImg] = await Promise.all([loadImg(p.bg), loadImg(p.logo), loadImg("logos/ev.svg"),
+      sky ? loadImg("sky-castle/frame.png") : null, sky ? loadImg("sky-castle/divider.png") : null,
+      sky ? loadImg(state.kind === "part" ? "sky-castle/box-part.png" : "sky-castle/box-whole.png") : null]);
     if (seq !== drawSeq) return;
+    if (sky) { drawSky(photo, logo, ev, frame, divider, boxImg, p); return; }
     // текст прижат к низу: последняя строка на BOTTOM от нижнего края
     const BOTTOM = 105;
     const dy = H - BOTTOM - layout(742, false);
@@ -339,6 +359,95 @@
     return y + 25 * CAP + (fin.length - 1) * 32.5;
   }
 
+  // ---------- Sky Castle: своя вёрстка ----------
+  const SERIF = '"Roboto Serif"';
+  const sfont = (w, sz, it) => `${it ? "italic " : ""}${w} ${sz}px ${SERIF}`;
+  function goldText(t, x, y, size) {
+    const g = ctx.createLinearGradient(0, y - size * 0.72, 0, y);
+    g.addColorStop(0, "#e2be88"); g.addColorStop(1, "#cc9851");
+    ctx.fillStyle = g; ctx.fillText(t, x, y); ctx.fillStyle = "#fff";
+  }
+  function fitS(text, w, size, maxW, minSize, it) {
+    let sz = size; ctx.font = sfont(w, sz, it);
+    while (ctx.measureText(text).width > maxW && sz > minSize) { sz -= 1; ctx.font = sfont(w, sz, it); }
+    return sz;
+  }
+  // Возвращает базовую линию последней строки; on=false — только расчёт
+  function layoutSky(y0, on, divider, boxImg) {
+    const t = texts();
+    const cx = W / 2, dy = y0 - 758;
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    // ПОЗДРАВЛЯЕМ — Medium 80, золото
+    const title = t.congrats.toUpperCase();
+    const ts = fitS(title, 500, 80, 900, 48);
+    if (on) goldText(title, cx, 758 + dy, ts);
+    // орнамент с лилией
+    if (on) ctx.drawImage(divider, 216.5, 776 + dy, 647, 30);
+    // Имя — Medium 50, золото; длинное уменьшаем, затем переносим
+    const name = state.name.trim() || "Имя Фамилию";
+    const ns = fitS(name, 500, 50, 880, 38);
+    const nameLines = ctx.measureText(name).width > 880 ? wrapBalanced(name, 880) : [name];
+    nameLines.forEach((ln, i) => { if (on) goldText(ln, cx, 852 + dy + i * ns * 1.15, ns); });
+    let y = 852 + dy + (nameLines.length - 1) * ns * 1.15;
+    // Плашка 542×125
+    const bx = 269, by = y + 54;
+    if (on) ctx.drawImage(boxImg, bx, by, 542, 125);
+    ctx.font = sfont(500, 30); ctx.fillStyle = "#fff";
+    const ps = fitS(t.purchase, 500, 30, 500, 20);
+    if (on) ctx.fillText(t.purchase, cx, by + 32);
+    const unit = state.unit.trim() || "№";
+    const pair = (items, cxx, maxW) => {
+      const ws = items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; });
+      const tot = ws.reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
+      const k = Math.min(1, maxW / tot); let x = cxx - tot * k / 2;
+      ctx.textAlign = "left";
+      items.forEach(([tx, w, sz], i) => { ctx.font = sfont(w, sz * k); if (on) goldText(tx, x, by + 106, sz * k); x += (ws[i] + 20) * k; });
+      ctx.textAlign = "center";
+    };
+    if (state.kind === "part") {
+      pair([[state.share, 400, 60], [t.shareWord, 500, 30]], 397.75, 225);
+      pair([[unit, 400, 60], [t.part, 500, 30]], 666.75, 255);
+    } else {
+      pair([[t.whole, 500, 30], [unit, 400, 60]], cx, 500);
+    }
+    y = by + 125;
+    // Проект — Medium 30, белый
+    ctx.fillStyle = "#fff";
+    const prs = fitS(t.project, 500, 30, 900, 20);
+    y += 60; if (on) ctx.fillText(t.project, cx, y);
+    // Основной текст — Italic 25, межстрочный 29
+    ctx.font = sfont(400, 22.5, true);
+    ctx.fillStyle = "rgba(255,255,255,.8)";
+    const body = t.body.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 880));
+    y += 36;
+    body.forEach((ln, i) => { if (on) ctx.fillText(ln, cx, y + i * 29); });
+    y += (body.length - 1) * 29 + 21;
+    // золотая линия
+    if (on) {
+      const g = ctx.createLinearGradient(240, 0, 840, 0);
+      g.addColorStop(0, "rgba(214,167,96,0)"); g.addColorStop(.5, "rgba(228,190,120,1)"); g.addColorStop(1, "rgba(214,167,96,0)");
+      ctx.fillStyle = g; ctx.fillRect(240, y - 1.5, 600, 3);
+    }
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = sfont(400, 22.5, true);
+    const fin = t.final.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 900));
+    y += 35;
+    fin.forEach((ln, i) => { if (on) ctx.fillText(ln, cx, y + i * 29); });
+    ctx.fillStyle = "#fff";
+    return y + (fin.length - 1) * 29;
+  }
+  function drawSky(photo, logo, ev, frame, divider, boxImg, p) {
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(photo, 0, 0, W, H); // фото уже затемнено снизу
+    ctx.drawImage(frame, 25.908, 20, 1029.383, 1310.284);
+    const lh = p.logoH || 40, lw = logo.naturalWidth / logo.naturalHeight * lh;
+    ctx.drawImage(logo, 80, 120 - lh / 2, lw, lh);
+    ctx.drawImage(ev, 841, 80, 159, 80);
+    // текст прижат к низу: последняя строка на 1270, как в макете
+    const end = layoutSky(758, false, divider, boxImg);
+    layoutSky(758 + (1270 - end), true, divider, boxImg);
+  }
+
   // ---------- выгрузка ----------
   const dl = document.getElementById("dl");
   dl.addEventListener("click", async () => {
@@ -361,7 +470,8 @@
     }, "image/jpeg", 0.92);
   });
 
-  Promise.all([document.fonts.load(font(400, 30)), document.fonts.load(font(700, 50))]).then(draw, draw);
+  Promise.all([document.fonts.load(font(400, 30)), document.fonts.load(font(700, 50)),
+    document.fonts.load('500 30px "Roboto Serif"', "Аa"), document.fonts.load('400 30px "Roboto Serif"', "Аa1"), document.fonts.load('italic 400 25px "Roboto Serif"', "Аa")]).then(draw, draw);
 })();
 </script>
 </body>

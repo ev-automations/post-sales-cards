@@ -20,6 +20,19 @@ window.CARD_TEXTS = {
     },
     projects: [
       {
+        id: "sky-castle",
+        name: "Sky Castle",
+        style: "sky", // своя вёрстка: Roboto Serif, золото, рамка (папка sky-castle/)
+        bg: "bg/sky-castle.jpg",
+        logo: "logos/sky-castle.svg",
+        logoH: 40,
+        whole: "отельного номера",
+        part: "номера",
+        project: "в проекте Wyndham Grand Batumi Gonio. Sky Castle",
+        body: "Вы стали частью легендарного проекта — символа величия, успеха и безупречного вкуса. Пусть это владение принесёт Вам достойные дивиденды, гармонию и новые возможности.",
+        final: "Добро пожаловать в рыцарский орден Sky Castle.\nВаше наследие начинается здесь.",
+      },
+      {
         id: "aqua",
         name: "Aqua",
         bg: "bg/aqua.jpg",
