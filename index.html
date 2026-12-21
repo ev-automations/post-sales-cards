@@ -200,7 +200,7 @@
       congrats: L.ui.congrats, purchase: L.ui.purchase,
       unitTpl: state.kind === "part" ? u[1] : u[0],
       project: tx.project, body: tx.body, final: tx.final,
-      rtl: !!L.rtl, upper: L.upper !== false, italic: L.italic !== false,
+      rtl: !!L.rtl, upper: L.upper !== false, italic: L.italic !== false, nameFirst: !!L.nameFirst,
     };
   }
   const FIELDS = ["congrats", "purchase", "project", "body", "final"];
@@ -379,19 +379,23 @@
     const T = (t, x, yy) => { if (on) ctx.fillText(t, x, yy); };
     ctx.direction = p.rtl ? "rtl" : "ltr";
 
-    // ПОЗДРАВЛЯЕМ
+    // ПОЗДРАВЛЯЕМ и имя; nameFirst (грузинский) — сначала имя, потом «Поздравляем»
     const title = p.upper ? p.congrats.toUpperCase() : p.congrats;
-    const tsz = fit(title, 700, 70, 920, 44);
-    ctx.font = font(700, tsz); T(title, cx, y + 70 * CAP);
-    y += 70 * CAP + GAP;
-
-    // Имя: уменьшаем до 38px, дальше — в две строки
     const name = state.name.trim() || lang().ui.namePh;
-    ctx.font = font(700, 50);
-    let ns = fit(name, 700, 50, 920, 38);
-    let nameLines = ctx.measureText(name).width > 920 ? wrapBalanced(name, 920) : [name];
-    nameLines.forEach((ln, i) => { T(ln, cx, y + ns * CAP + i * ns * 1.15); });
-    y += ns * CAP + (nameLines.length - 1) * ns * 1.15 + GAP;
+    const drawTitle = () => {
+      const tsz = fit(title, 700, 70, 920, 44);
+      ctx.font = font(700, tsz); T(title, cx, y + 70 * CAP);
+      y += 70 * CAP + GAP;
+    };
+    // Имя: уменьшаем до 38px, дальше — в две строки
+    const drawName = () => {
+      ctx.font = font(700, 50);
+      const ns = fit(name, 700, 50, 920, 38);
+      const nameLines = ctx.measureText(name).width > 920 ? wrapBalanced(name, 920) : [name];
+      nameLines.forEach((ln, i) => { T(ln, cx, y + ns * CAP + i * ns * 1.15); });
+      y += ns * CAP + (nameLines.length - 1) * ns * 1.15 + GAP;
+    };
+    if (p.nameFirst) { drawName(); drawTitle(); } else { drawTitle(); drawName(); }
 
     if (on) hline(y); y += GAP;
 
@@ -469,18 +473,24 @@
     const cx = W / 2, dy = y0 - 758;
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.direction = t.rtl ? "rtl" : "ltr";
-    // ПОЗДРАВЛЯЕМ — Medium 80, золото
+    // ПОЗДРАВЛЯЕМ (Medium 80) и имя (Medium 50), золото, между ними орнамент с лилией.
+    // В макете: заголовок — базовая линия 758, орнамент 776–806, имя — 852. nameFirst — порядок наоборот.
     const title = t.upper ? t.congrats.toUpperCase() : t.congrats;
-    const ts = fitS(title, 500, 80, 900, 48);
-    if (on) goldText(title, cx, 758 + dy, ts);
-    // орнамент с лилией
-    if (on) ctx.drawImage(divider, 216.5, 776 + dy, 647, 30);
-    // Имя — Medium 50, золото; длинное уменьшаем, затем переносим
     const name = state.name.trim() || lang().ui.namePh;
+    const ts = fitS(title, 500, 80, 900, 48);
     const ns = fitS(name, 500, 50, 880, 38);
+    ctx.font = sfont(500, ns);
     const nameLines = ctx.measureText(name).width > 880 ? wrapBalanced(name, 880) : [name];
-    nameLines.forEach((ln, i) => { if (on) goldText(ln, cx, 852 + dy + i * ns * 1.15, ns); });
-    let y = 852 + dy + (nameLines.length - 1) * ns * 1.15;
+    const first = t.nameFirst ? { lines: nameLines, sz: ns } : { lines: [title], sz: ts };
+    const second = t.nameFirst ? { lines: [title], sz: ts } : { lines: nameLines, sz: ns };
+    const top = 758 + dy - 80 * 0.71; // верх прописных первой строки
+    let yb = top + first.sz * 0.71;
+    first.lines.forEach((ln, i) => { if (on) goldText(ln, cx, yb + i * first.sz * 1.15, first.sz); });
+    yb += (first.lines.length - 1) * first.sz * 1.15;
+    if (on) ctx.drawImage(divider, 216.5, yb + 18, 647, 30);
+    yb += 18 + 30 + 46 - 50 * 0.71 + second.sz * 0.71;
+    second.lines.forEach((ln, i) => { if (on) goldText(ln, cx, yb + i * second.sz * 1.15, second.sz); });
+    let y = yb + (second.lines.length - 1) * second.sz * 1.15;
     // Плашка 542×125
     // нет строки над плашкой (грузинский) — плашка без золотой шапки, со скруглёнными углами
     const noHead = !t.purchase.trim();
