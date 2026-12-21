@@ -302,11 +302,19 @@
     // мягкое тёмное пятно под заголовком (Ellipse 1883)
     b.save(); b.translate(540, 852 + dy); b.scale(1, 173 / 700);
     const r = b.createRadialGradient(0, 0, 0, 0, 0, 500);
-    r.addColorStop(0, `rgba(7,11,64,${Math.min(.9, .55 * sh)})`); r.addColorStop(.6, `rgba(7,11,64,${Math.min(.7, .3 * sh)})`); r.addColorStop(1, "rgba(7,11,64,0)");
+    r.addColorStop(0, "rgba(7,11,64,.55)"); r.addColorStop(.6, "rgba(7,11,64,.3)"); r.addColorStop(1, "rgba(7,11,64,0)");
     b.fillStyle = r; b.fillRect(-500, -500, 1000, 1000); b.restore();
+    // усиленное затемнение (shade > 1): дополнительное чёрное пятно под заголовком и именем
+    if (sh > 1) {
+      b.save(); b.translate(540, 800 + dy); b.scale(1, 0.34);
+      const k = b.createRadialGradient(0, 0, 0, 0, 0, 560);
+      const a = Math.min(.8, .4 * (sh - 1));
+      k.addColorStop(0, `rgba(0,0,0,${a})`); k.addColorStop(.55, `rgba(0,0,0,${a * .6})`); k.addColorStop(1, "rgba(0,0,0,0)");
+      b.fillStyle = k; b.fillRect(-560, -560, 1120, 1120); b.restore();
+    }
     // градиент снизу (Rectangle 5381): прозрачный → #070b40 на 85%
     // затемнение сдвигается вместе с текстом, чтобы под текстом было так же темно, как в макете
-    const g0 = 750 + dy - 120 * (sh - 1); // при усиленном затемнении градиент начинается выше
+    const g0 = 750 + dy;
     const g = b.createLinearGradient(0, g0, 0, 1350 + dy);
     g.addColorStop(0, "rgba(7,11,64,0)"); g.addColorStop(.85, "#070b40"); g.addColorStop(1, "#070b40");
     b.fillStyle = g; b.fillRect(0, g0, W, H - g0);
