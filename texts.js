@@ -9,6 +9,7 @@
 // final  — текст под линией (пожелание; у Sky Castle — «Добро пожаловать…»), \n — перенос строки
 // bg     — фото в папке bg/ (2160×2700, без текста и затемнения)
 // logo   — логотип проекта (SVG, белый) в папке logos/; логотип EV общий — logos/ev.svg
+// shade  — сила затемнения под текстом (1 — как в макете)
 // logoH  — высота логотипа на открытке, px (по умолчанию 39, как в макете)
 
 window.CARD_TEXTS = {
@@ -60,6 +61,7 @@ window.CARD_TEXTS = {
         name: "Riviera",
         bg: "bg/riviera.jpg",
         logo: "logos/riviera.svg",
+        shade: 2, // затемнение под текстом сильнее обычного: на фото светлая терраса
         whole: "таунхауса",
         part: "таунхауса",
         project: "Wyndham Grand Batumi Gonio. Riviera",
