@@ -198,8 +198,8 @@ window.CARD_TEXTS = {
     },
     "units": {
       "room": [
-        "pokoju hotelowego nr {n}",
-        "{s} udziału w | pokoju hotelowym nr {n}"
+        "pokoju nr {n}",
+        "{s} udziału w | pokoju nr {n}"
       ],
       "townhouse": [
         "domu szeregowego nr {n}",
