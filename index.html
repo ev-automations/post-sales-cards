@@ -382,10 +382,12 @@
     // ПОЗДРАВЛЯЕМ и имя; nameFirst (грузинский) — сначала имя, потом «Поздравляем»
     const title = p.upper ? p.congrats.toUpperCase() : p.congrats;
     const name = state.name.trim() || lang().ui.namePh;
+    // хвосты букв ниже строки (грузинский, иврит) — добавляем место, чтобы не упирались в разделитель
+    const tail = (txt, sz) => !/[\u10A0-\u10FF]/.test(txt) ? 0 : Math.max(0, (ctx.measureText(txt).actualBoundingBoxDescent || 0) + 16 - GAP); // от хвоста до линии — не меньше 16 px
     const drawTitle = () => {
       const tsz = fit(title, 700, 70, 920, 44);
       ctx.font = font(700, tsz); T(title, cx, y + 70 * CAP);
-      y += 70 * CAP + GAP;
+      y += 70 * CAP + GAP + tail(title, tsz);
     };
     // Имя: уменьшаем до 38px, дальше — в две строки
     const drawName = () => {
@@ -393,7 +395,7 @@
       const ns = fit(name, 700, 50, 920, 38);
       const nameLines = ctx.measureText(name).width > 920 ? wrapBalanced(name, 920) : [name];
       nameLines.forEach((ln, i) => { T(ln, cx, y + ns * CAP + i * ns * 1.15); });
-      y += ns * CAP + (nameLines.length - 1) * ns * 1.15 + GAP;
+      y += ns * CAP + (nameLines.length - 1) * ns * 1.15 + GAP + tail(nameLines[nameLines.length - 1], ns);
     };
     if (p.nameFirst) { drawName(); drawTitle(); } else { drawTitle(); drawName(); }
 
@@ -487,10 +489,13 @@
     let yb = top + first.sz * 0.71;
     first.lines.forEach((ln, i) => { if (on) goldText(ln, cx, yb + i * first.sz * 1.15, first.sz); });
     yb += (first.lines.length - 1) * first.sz * 1.15;
+    // хвосты букв ниже строки (грузинский) — отодвигаем орнамент и плашку, чтобы не упирались
+    const tailS = (txt, sz) => { if (!/[\u10A0-\u10FF]/.test(txt)) return 0; ctx.font = sfont(500, sz); return Math.max(0, (ctx.measureText(txt).actualBoundingBoxDescent || 0) + 12 - 18); }; // до орнамента не меньше 12 px
+    yb += tailS(first.lines[first.lines.length - 1], first.sz);
     if (on) ctx.drawImage(divider, 216.5, yb + 18, 647, 30);
     yb += 18 + 30 + 46 - 50 * 0.71 + second.sz * 0.71;
     second.lines.forEach((ln, i) => { if (on) goldText(ln, cx, yb + i * second.sz * 1.15, second.sz); });
-    let y = yb + (second.lines.length - 1) * second.sz * 1.15;
+    let y = yb + (second.lines.length - 1) * second.sz * 1.15 + tailS(second.lines[second.lines.length - 1], second.sz);
     // Плашка 542×125
     // нет строки над плашкой (грузинский) — плашка без золотой шапки, со скруглёнными углами
     const noHead = !t.purchase.trim();
