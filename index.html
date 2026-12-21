@@ -67,7 +67,7 @@
 
   <div class="preview">
     <canvas id="cv" width="1080" height="1350"></canvas>
-    <p class="note">Прототип: фоны временные, финальные будут из макетов.</p>
+    <p class="note">Прототип. Sky Castle и новогодняя версия будут добавлены позже.</p>
   </div>
 </div>
 
@@ -147,23 +147,55 @@
     return images[src];
   }
 
+  // Фон: фото + затемнение под текстом + логотипы (как в макете Figma)
+  const base = document.createElement("canvas");
+  base.width = W * SCALE; base.height = H * SCALE;
+  function baseLayer(photo, logo, ev, lh) {
+    const b = base.getContext("2d");
+    b.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    b.drawImage(photo, 0, 0, W, H);
+    // мягкое тёмное пятно под заголовком (Ellipse 1883)
+    b.save(); b.translate(540, 852); b.scale(1, 173 / 700);
+    const r = b.createRadialGradient(0, 0, 0, 0, 0, 500);
+    r.addColorStop(0, "rgba(7,11,64,.55)"); r.addColorStop(.6, "rgba(7,11,64,.3)"); r.addColorStop(1, "rgba(7,11,64,0)");
+    b.fillStyle = r; b.fillRect(-500, -500, 1000, 1000); b.restore();
+    // градиент снизу (Rectangle 5381): прозрачный → #070b40 на 85%
+    const g = b.createLinearGradient(0, 750, 0, 1350);
+    g.addColorStop(0, "rgba(7,11,64,0)"); g.addColorStop(.85, "#070b40"); g.addColorStop(1, "#070b40");
+    b.fillStyle = g; b.fillRect(0, 750, W, 600);
+    // логотипы: проект слева, EV справа; блок 920×80 от (80, 80), по центру по вертикали
+    const lw = logo.naturalWidth / logo.naturalHeight * lh;
+    b.drawImage(logo, 80, 120 - lh / 2, lw, lh);
+    b.drawImage(ev, 841, 80, 159, 80);
+    return base;
+  }
+
   // ---------- render ----------
   let drawSeq = 0;
   async function draw() {
     const seq = ++drawSeq;
     const p = L.projects.find(x => x.id === state.project);
-    const bg = await loadImg(p.bg);
+    const [photo, logo, ev] = await Promise.all([loadImg(p.bg), loadImg(p.logo), loadImg("logos/ev.svg")]);
     if (seq !== drawSeq) return;
+    const bg = baseLayer(photo, logo, ev, p.logoH || 39);
 
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(bg, 0, 0, W, H);
     ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    // текст прижат к низу: последняя строка на BOTTOM от нижнего края
+    const BOTTOM = 105;
+    let y = 742 + (H - BOTTOM - layout(742, false));
+    layout(y, true);
+  }
+
+  function layout(y, on) {
+    const p = L.projects.find(x => x.id === state.project);
     const cx = W / 2, GAP = 20;
-    let y = 742;
+    const T = (t, x, yy) => { if (on) ctx.fillText(t, x, yy); };
 
     // ПОЗДРАВЛЯЕМ
-    ctx.font = font(700, 70); ctx.fillText(L.ui.congrats.toUpperCase(), cx, y + 70 * CAP);
+    ctx.font = font(700, 70); T(L.ui.congrats.toUpperCase(), cx, y + 70 * CAP);
     y += 70 * CAP + GAP;
 
     // Имя: уменьшаем до 38px, дальше — в две строки
@@ -171,20 +203,21 @@
     ctx.font = font(700, 50);
     let ns = fit(name, 700, 50, 920, 38);
     let nameLines = ctx.measureText(name).width > 920 ? wrapBalanced(name, 920) : [name];
-    nameLines.forEach((ln, i) => { ctx.fillText(ln, cx, y + ns * CAP + i * ns * 1.15); });
+    nameLines.forEach((ln, i) => { T(ln, cx, y + ns * CAP + i * ns * 1.15); });
     y += ns * CAP + (nameLines.length - 1) * ns * 1.15 + GAP;
 
-    hline(y); y += GAP;
+    if (on) hline(y); y += GAP;
 
     // С приобретением
-    ctx.font = font(400, 30); ctx.fillText(L.ui.purchase, cx, y + 30 * CAP);
+    ctx.font = font(400, 30); T(L.ui.purchase, cx, y + 30 * CAP);
     y += 30 * CAP + GAP;
 
     // Плашка
     const boxH = 120, bx = 80, bw = 920;
+    if (on) {
     roundRect(bx, y, bw, boxH, 20);
     ctx.save(); ctx.clip();
-    if ("filter" in ctx) { ctx.filter = "blur(20px)"; ctx.drawImage(bg, 0, 0, W, H); ctx.filter = "none"; }
+    if ("filter" in ctx) { ctx.filter = "blur(20px)"; ctx.drawImage(base, 0, 0, W, H); ctx.filter = "none"; }
     const fg = ctx.createLinearGradient(0, y, 0, y + boxH);
     fg.addColorStop(0, "rgba(255,255,255,.2)"); fg.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = fg; ctx.fillRect(bx, y, bw, boxH);
@@ -193,6 +226,7 @@
     const sg = ctx.createLinearGradient(0, y, 0, y + boxH);
     sg.addColorStop(0, "rgba(255,255,255,.85)"); sg.addColorStop(1, "rgba(255,255,255,.3)");
     ctx.strokeStyle = sg; ctx.lineWidth = 2; ctx.stroke();
+    }
     ctx.fillStyle = "#fff";
 
     // строка с юнитом: части — жирные цифры (50), слова (30), выравнивание по базовой линии
@@ -203,26 +237,28 @@
     const widths = parts.map(([t, w, s]) => { ctx.font = font(w, s); return ctx.measureText(t).width; });
     const total = widths.reduce((a, b) => a + b, 0) + GAP * (parts.length - 1);
     let k = Math.min(1, 836 / total), x = cx - total * k / 2;
-    const base = y + 22 + 50 * CAP;
+    const rowBase = y + 22 + 50 * CAP;
     ctx.textAlign = "left";
-    parts.forEach(([t, w, s], i) => { ctx.font = font(w, s * k); ctx.fillText(t, x, base); x += (widths[i] + GAP) * k; });
+    parts.forEach(([t, w, s], i) => { ctx.font = font(w, s * k); T(t, x, rowBase); x += (widths[i] + GAP) * k; });
     ctx.textAlign = "center";
 
     // проект
     const ps = fit(p.project, 400, 30, 836, 22);
-    ctx.font = font(400, ps); ctx.fillText(p.project, cx, y + 22 + 35 + GAP + 30 * CAP);
+    ctx.font = font(400, ps); T(p.project, cx, y + 22 + 35 + GAP + 30 * CAP);
     y += boxH + GAP;
 
     // основной текст
     ctx.font = font(400, 25);
     const bodyLines = wrapGreedy(p.body.split(" "), 880);
-    bodyLines.forEach((ln, i) => ctx.fillText(ln, cx, y + 25 * CAP + i * 32.5));
+    bodyLines.forEach((ln, i) => T(ln, cx, y + 25 * CAP + i * 32.5));
     y += 25 * CAP + (bodyLines.length - 1) * 32.5 + GAP;
 
-    hline(y); y += GAP;
+    if (on) hline(y); y += GAP;
 
     // завершающая фраза
-    p.final.split("\n").forEach((ln, i) => ctx.fillText(ln, cx, y + 25 * CAP + i * 32.5));
+    const fin = p.final.split("\n");
+    fin.forEach((ln, i) => T(ln, cx, y + 25 * CAP + i * 32.5));
+    return y + 25 * CAP + (fin.length - 1) * 32.5;
   }
 
   // ---------- выгрузка ----------

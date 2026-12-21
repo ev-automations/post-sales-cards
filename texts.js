@@ -6,7 +6,9 @@
 // project — строка с названием проекта в плашке
 // body   — основной текст + пожелание (переносы строк расставляются автоматически)
 // final  — завершающая фраза, \n — перенос строки
-// bg     — файл фона в папке bg/
+// bg     — фото в папке bg/ (2160×2700, без текста и затемнения)
+// logo   — логотип проекта (SVG, белый) в папке logos/; логотип EV общий — logos/ev.svg
+// logoH  — высота логотипа на открытке, px (по умолчанию 39, как в макете)
 
 window.CARD_TEXTS = {
   ru: {
@@ -20,6 +22,7 @@ window.CARD_TEXTS = {
         id: "aqua",
         name: "Aqua",
         bg: "bg/aqua.jpg",
+        logo: "logos/aqua.svg",
         whole: "отельного номера",
         part: "номера",
         project: "в проекте Wyndham Grand Batumi Gonio. Aqua",
@@ -30,6 +33,7 @@ window.CARD_TEXTS = {
         id: "family-club",
         name: "Family Club",
         bg: "bg/family-club.jpg",
+        logo: "logos/family-club.svg",
         whole: "отельного номера",
         part: "номера",
         project: "Wyndham Grand Batumi Gonio. Family Club",
@@ -40,6 +44,7 @@ window.CARD_TEXTS = {
         id: "riviera",
         name: "Riviera",
         bg: "bg/riviera.jpg",
+        logo: "logos/riviera.svg",
         whole: "таунхауса",
         part: "таунхауса",
         project: "Wyndham Grand Batumi Gonio. Riviera",
@@ -50,6 +55,7 @@ window.CARD_TEXTS = {
         id: "villas",
         name: "Villas",
         bg: "bg/villas.jpg",
+        logo: "logos/villas.svg",
         whole: "виллы",
         part: "виллы",
         project: "Wyndham Grand Batumi Gonio. Villas",
@@ -60,6 +66,8 @@ window.CARD_TEXTS = {
         id: "grand-life",
         name: "Grand Life",
         bg: "bg/grand-life.jpg",
+        logo: "logos/grand-life.svg",
+        logoH: 100,
         whole: "отельного номера",
         part: "номера",
         project: "Grand Life. WorldHotels Luxury",
