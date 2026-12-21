@@ -172,8 +172,17 @@
   const lang = () => ALL[state.lang] || ALL.ru;
 
   // Шаблон строки юнита: "{s} части | {n} номера" → ячейки → куски [{t, tok}]
-  const cells = tpl => tpl.split("|").map(c => c.trim().split(/(\{s\}|\{n\})/).map(x => x.trim()).filter(Boolean)
-    .map(x => x === "{s}" ? { tok: "s" } : x === "{n}" ? { tok: "n" } : { t: x }));
+  // окончание, написанное слитно с номером («{n}-ს»), ставится вплотную к номеру (glue)
+  const cells = tpl => tpl.split("|").map(c => {
+    const raw = c.trim().split(/(\{s\}|\{n\})/), out = [];
+    raw.forEach((x, i) => {
+      if (x === "{s}" || x === "{n}") { out.push({ tok: x[1] }); return; }
+      const t = x.trim(); if (!t) return;
+      out.push({ t, glue: i > 0 && /^\S/.test(x) && (raw[i - 1] === "{s}" || raw[i - 1] === "{n}") });
+    });
+    return out;
+  });
+  const GLUE = 3; // зазор перед слитным окончанием
   // «Объект» — слова в той ячейке, где номер ({n})
   const nounOf = tpl => { const c = tpl.split("|").find(c => c.includes("{n}")); return c.replace(/\{[sn]\}/g, "").replace(/\s+/g, " ").trim(); };
   const withNoun = (tpl, noun) => tpl.split("|").map(c => {
@@ -387,8 +396,8 @@
     if (on) hline(y); y += GAP;
 
     // С приобретением
-    ctx.font = font(400, 30); T(p.purchase, cx, y + 30 * CAP);
-    y += 30 * CAP + GAP;
+    // строки над плашкой может не быть (в грузинском «покупка» стоит в самой плашке)
+    if (p.purchase.trim()) { ctx.font = font(400, 30); T(p.purchase, cx, y + 30 * CAP); y += 30 * CAP + GAP; }
 
     // Плашка
     const boxH = 120, bx = 80, bw = 920;
@@ -410,14 +419,15 @@
     // строка с юнитом: части — жирные цифры (50), слова (30), выравнивание по базовой линии
     const unit = state.unit.trim() || "№";
     // куски строки из шаблона языка; номер и доля жирным 50, слова 30; для иврита порядок справа налево
-    let parts = cells(p.unitTpl).flat().map(c => c.tok === "s" ? [state.share, 700, 50] : c.tok === "n" ? [unit, 700, 50] : [c.t, 400, 30]);
+    let parts = cells(p.unitTpl).flat().map(c => c.tok === "s" ? [state.share, 700, 50] : c.tok === "n" ? [unit, 700, 50] : [c.t, 400, 30, c.glue]);
     if (p.rtl) parts = parts.reverse();
     const widths = parts.map(([t, w, s]) => { ctx.font = font(w, s); return ctx.measureText(t).width; });
-    const total = widths.reduce((a, b) => a + b, 0) + GAP * (parts.length - 1);
+    const gapB = i => i === 0 ? 0 : (parts[i][3] || (p.rtl && parts[i - 1][3]) ? GLUE : GAP);
+    const total = widths.reduce((a, b, i) => a + b + gapB(i), 0);
     let k = Math.min(1, 836 / total), x = cx - total * k / 2;
     const rowBase = y + 22 + 50 * CAP;
     ctx.textAlign = "left";
-    parts.forEach(([t, w, s], i) => { ctx.font = font(w, s * k); T(t, x, rowBase); x += (widths[i] + GAP) * k; });
+    parts.forEach(([t, w, s], i) => { x += gapB(i) * k; ctx.font = font(w, s * k); T(t, x, rowBase); x += widths[i] * k; });
     ctx.textAlign = "center";
 
     // проект
@@ -476,21 +486,25 @@
     const unit = state.unit.trim() || "№";
     // mid=true — каждый элемент по центру ячейки по высоте (цифры по высоте цифр, слова по высоте строчных)
     const cellMid = by + 84.75;
-    const measure = items => items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; })
-      .reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
+    const gapS = (it, i) => i === 0 ? 0 : (it[i][3] || (t.rtl && it[i - 1][3]) ? GLUE : 20);
+    const measure = items => items.map(([tx, w, sz], i) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width + gapS(items, i); })
+      .reduce((a, b) => a + b, 0);
     const pair = (items, cxx, k, mid) => {
       const ws = items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; });
-      const tot = ws.reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
+      const tot = ws.reduce((a, b, i) => a + b + gapS(items, i), 0);
       let x = cxx - tot * k / 2;
       ctx.textAlign = "left";
-      items.forEach(([tx, w, sz], i) => {
+      let prevYb = 0;
+      items.forEach(([tx, w, sz, glue], i) => {
         ctx.font = sfont(w, sz * k);
-        const yb = mid ? cellMid + sz * k * (/^[\d\s\/.,-]+$/.test(tx) ? 0.71 : 0.518) / 2 : by + 106;
-        if (on) goldText(tx, x, yb, sz * k); x += (ws[i] + 20) * k;
+        let yb = mid ? cellMid + sz * k * (/^[\d\s\/.,-]+$/.test(tx) ? 0.71 : 0.518) / 2 : by + 106;
+        if (glue && prevYb) yb = prevYb; // слитное окончание — на одной линии с номером
+        prevYb = yb;
+        if (on) goldText(tx, x, yb, sz * k); x += (ws[i] + (i + 1 < items.length ? gapS(items, i + 1) : 0)) * k;
       });
       ctx.textAlign = "center";
     };
-    const items = c => { const it = c.map(x => x.tok === "s" ? [state.share, 400, 60] : x.tok === "n" ? [unit, 400, 60] : [x.t, 500, 30]); return t.rtl ? it.reverse() : it; };
+    const items = c => { const it = c.map(x => x.tok === "s" ? [state.share, 400, 60] : x.tok === "n" ? [unit, 400, 60] : [x.t, 500, 30, x.glue]); return t.rtl ? it.reverse() : it; };
     const cs = cells(t.unitTpl);
     // Плашка: текст всегда в полный размер. Не помещается — плашка расширяется (до BOX_MAX),
     // и только потом текст уменьшается — одинаково в обеих клетках.
