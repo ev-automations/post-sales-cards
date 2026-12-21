@@ -266,6 +266,10 @@
     return lines;
   }
   // ровные строки: минимальная ширина при том же числе строк
+  // Абзацы текста: строки одинаковой длины, без одиночного слова в конце.
+  // Вернуть как было: BALANCE = false.
+  const BALANCE = true;
+  const wrapPar = (par, maxW) => BALANCE ? wrapBalanced(par.trim().replace(/\s+/g, " "), maxW) : wrapGreedy(par.trim().split(/\s+/), maxW);
   function wrapBalanced(text, maxW) {
     const words = text.split(" ");
     const n = wrapGreedy(words, maxW).length;
@@ -396,7 +400,7 @@
 
     // основной текст
     ctx.font = font(400, 25);
-    const bodyLines = p.body.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 880));
+    const bodyLines = p.body.split("\n").flatMap(par => wrapPar(par, 880));
     bodyLines.forEach((ln, i) => T(ln, cx, y + 25 * CAP + i * 32.5));
     y += 25 * CAP + (bodyLines.length - 1) * 32.5 + GAP;
 
@@ -404,7 +408,7 @@
 
     // завершающая фраза
     ctx.font = font(400, 25);
-    const fin = p.final.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 920));
+    const fin = p.final.split("\n").flatMap(par => wrapPar(par, 920));
     fin.forEach((ln, i) => T(ln, cx, y + 25 * CAP + i * 32.5));
     return y + 25 * CAP + (fin.length - 1) * 32.5;
   }
@@ -474,7 +478,7 @@
     // Основной текст — Italic 25, межстрочный 29
     ctx.font = sfont(400, 22.5, true);
     ctx.fillStyle = "rgba(255,255,255,.8)";
-    const body = t.body.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 880));
+    const body = t.body.split("\n").flatMap(par => wrapPar(par, 880));
     y += 36;
     body.forEach((ln, i) => { if (on) ctx.fillText(ln, cx, y + i * 29); });
     y += (body.length - 1) * 29 + 21;
@@ -485,7 +489,7 @@
       ctx.fillStyle = g; ctx.fillRect(240, y - 1.5, 600, 3);
     }
     ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = sfont(400, 22.5, true);
-    const fin = t.final.split("\n").flatMap(par => wrapGreedy(par.trim().split(/\s+/), 900));
+    const fin = t.final.split("\n").flatMap(par => wrapPar(par, 900));
     y += 35;
     fin.forEach((ln, i) => { if (on) ctx.fillText(ln, cx, y + i * 29); });
     ctx.fillStyle = "#fff";
