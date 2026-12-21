@@ -472,20 +472,16 @@
     nameLines.forEach((ln, i) => { if (on) goldText(ln, cx, 852 + dy + i * ns * 1.15, ns); });
     let y = 852 + dy + (nameLines.length - 1) * ns * 1.15;
     // Плашка 542×125
-    const bx = 269, by = y + 54;
-    if (on) ctx.drawImage(boxImg, bx, by, 542, 125);
-    ctx.font = sfont(500, 30); ctx.fillStyle = "#fff";
-    const ps = fitS(t.purchase, 500, 30, 500, 20);
-    if (on) ctx.fillText(t.purchase, cx, by + 32);
+    const by = y + 54;
     const unit = state.unit.trim() || "№";
     // mid=true — каждый элемент по центру ячейки по высоте (цифры по высоте цифр, слова по высоте строчных)
     const cellMid = by + 84.75;
     const measure = items => items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; })
       .reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
-    const pair = (items, cxx, maxW, mid, kk) => {
+    const pair = (items, cxx, k, mid) => {
       const ws = items.map(([tx, w, sz]) => { ctx.font = sfont(w, sz); return ctx.measureText(tx).width; });
       const tot = ws.reduce((a, b) => a + b, 0) + 20 * (items.length - 1);
-      const k = kk || Math.min(1, maxW / tot); let x = cxx - tot * k / 2;
+      let x = cxx - tot * k / 2;
       ctx.textAlign = "left";
       items.forEach(([tx, w, sz], i) => {
         ctx.font = sfont(w, sz * k);
@@ -496,16 +492,42 @@
     };
     const items = c => { const it = c.map(x => x.tok === "s" ? [state.share, 400, 60] : x.tok === "n" ? [unit, 400, 60] : [x.t, 500, 30]); return t.rtl ? it.reverse() : it; };
     const cs = cells(t.unitTpl);
-    if (state.kind === "part" && cs.length === 2) {
-      // две клетки плашки; для иврита первая клетка справа
-      const [a, b] = t.rtl ? [cs[1], cs[0]] : cs;
-      // общий масштаб для обеих клеток, чтобы шрифт слева и справа был одного размера
-      const k = Math.min(1, 225 / measure(items(a)), 255 / measure(items(b)));
-      pair(items(a), 397.75, 225, false, k);
-      pair(items(b), 666.75, 255, false, k);
+    // Плашка: текст всегда в полный размер. Не помещается — плашка расширяется (до BOX_MAX),
+    // и только потом текст уменьшается — одинаково в обеих клетках.
+    // Плашка из PNG режется на части: края с углами не растягиваются, середины клеток растягиваются.
+    const BOX_MAX = 720, CAP = 20, PAD = 13, S = 2; // S — масштаб исходного PNG
+    const two = state.kind === "part" && cs.length === 2;
+    let k = 1, L, R, total;
+    if (two) {
+      const [ca, cb] = t.rtl ? [cs[1], cs[0]] : cs;
+      const ma = measure(items(ca)), mb = measure(items(cb));
+      const fitK = kk => { L = Math.max(234.5, ma * kk + 2 * PAD - 17); R = Math.max(264.5, mb * kk + 2 * PAD - 17); return CAP + L + 3 + R + CAP; };
+      while ((total = fitK(k)) > BOX_MAX && k > 0.4) k -= 0.01;
+      const x0 = W / 2 - total / 2;
+      if (on) {
+        const sl = (sx, sw, dx, dw) => ctx.drawImage(boxImg, sx * S, 0, sw * S, 125 * S, dx, by, dw, 125);
+        sl(0, CAP, x0, CAP);                                  // левый край
+        sl(CAP, 234.5, x0 + CAP, L);                          // левая клетка
+        sl(254.5, 3, x0 + CAP + L, 3);                        // разделитель
+        sl(257.5, 264.5, x0 + CAP + L + 3, R);                // правая клетка
+        sl(522, CAP, x0 + CAP + L + 3 + R, CAP);              // правый край
+      }
+      pair(items(ca), x0 + (3 + CAP + L) / 2, k);
+      pair(items(cb), x0 + CAP + L + 3 + (R + 17) / 2, k);
     } else {
-      pair(items(cs.flat()), cx, 500, true);
+      const it = items(cs.flat()), m = measure(it);
+      const fitK = kk => { L = Math.max(502, m * kk + 2 * 18 - 34); return CAP + L + CAP; };
+      while ((total = fitK(k)) > BOX_MAX && k > 0.4) k -= 0.01;
+      const x0 = W / 2 - total / 2;
+      if (on) {
+        const sl = (sx, sw, dx, dw) => ctx.drawImage(boxImg, sx * S, 0, sw * S, 125 * S, dx, by, dw, 125);
+        sl(0, CAP, x0, CAP); sl(CAP, 502, x0 + CAP, L); sl(522, CAP, x0 + CAP + L, CAP);
+      }
+      pair(it, W / 2, k, true);
     }
+    ctx.font = sfont(500, 30); ctx.fillStyle = "#fff";
+    fitS(t.purchase, 500, 30, total - 40, 20);
+    if (on) ctx.fillText(t.purchase, cx, by + 32);
     y = by + 125;
     // Проект — Medium 30, белый
     ctx.fillStyle = "#fff";
